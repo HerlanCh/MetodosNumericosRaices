@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solver Numérico Avanzado</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --secondary: #818cf8;
+            --bg: #f3f4f6;
+            --card-bg: #ffffff;
+            --text: #1f2937;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr 1.5fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; }
+        }
+
+        /* Cards */
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        h1, h2 { margin-bottom: 15px; color: var(--primary); }
+        h2 { font-size: 1.2rem; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; }
+
+        /* Inputs */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; }
+        
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
+
+        /* Buttons */
+        .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform 0.1s, opacity 0.2s;
+            flex: 1;
+        }
+
+        button:active { transform: scale(0.98); }
+        
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-secondary { background-color: white; border: 2px solid var(--primary); color: var(--primary); }
+        .btn-compare { background-color: #059669; color: white; }
+
+        /* Preset Buttons */
+        .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .preset-btn {
+            font-size: 0.8rem;
+            background: #e0e7ff;
+            color: var(--primary);
+            padding: 8px;
+            text-align: left;
+        }
+
+        /* Output */
+        #result-area { margin-top: 20px; }
+        .result-box {
+            background: #f8fafc;
+            border-left: 5px solid var(--primary);
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+        
+        /* Table */
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.9rem; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+        th { background-color: #f9fafb; font-weight: 600; }
+        tr:hover { background-color: #f3f4f6; }
+
+        .error { color: #dc2626; background: #fee2e2; padding: 10px; border-radius: 6px; display: none; margin-bottom: 10px;}
+        
+        /* Graph container */
+        #plot { width: 100%; height: 350px; border-radius: 8px; overflow: hidden; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1><i class="fas fa-calculator"></i> Solver Numérico</h1>
+        
+        <div class="error" id="error-msg"></div>
+
+        <h2>Ejercicios Predefinidos</h2>
+        <div class="presets">
+            <button class="preset-btn" onclick="loadPreset(1)">1. x^3 - e^(0.8x) = 20</button>
+            <button class="preset-btn" onclick="loadPreset(2)">2. 3sin(0.5x) - 0.5x + 2 = 0</button>
+            <button class="preset-btn" onclick="loadPreset(3)">3. x^3 - x^2*e^(-0.5x) - 3x + 1 = 0</button>
+            <button class="preset-btn" onclick="loadPreset(4)">4. cos(x)^2 - 0.5x*e^(0.3x) + 5 = 0</button>
+        </div>
+
+        <h2>Configuración</h2>
+        <div class="form-group">
+            <label>Ecuación f(x) = 0</label>
+            <input type="text" id="equation" placeholder="Ej: x^3 - 2*x - 5">
+        </div>
+
+        <div class="form-group">
+            <label>Método</label>
+            <select id="method-select" onchange="toggleInputs()">
+                <option value="bisection">Bisección (Intervalo Cerrado)</option>
+                <option value="newton">Newton-Raphson (Abierto - Derivada)</option>
+                <option value="secant">Secante (Abierto - 2 Puntos)</option>
+            </select>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group" id="input-a">
+                <label>Límite A / X0</label>
+                <input type="number" id="val-a" step="any" value="0">
+            </div>
+            <div class="form-group" id="input-b">
+                <label>Límite B / X1</label>
+                <input type="number" id="val-b" step="any" value="5">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Tolerancia (Error)</label>
+            <input type="number" id="tolerance" value="0.0001" step="0.00001">
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-primary" onclick="solveCurrent()"><i class="fas fa-play"></i> Calcular</button>
+            <button class="btn-compare" onclick="compareMethods()"><i class="fas fa-table"></i> Comparar Todos</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Gráfica de la Función</h2>
+        <div id="plot"></div>
+        
+        <h2>Resultados</h2>
+        <div id="result-area">
+            <p style="color: #6b7280;">Selecciona una ecuación y presiona calcular.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Lógica Matemática ---
+
+    // Evaluar función usando Math.js
+    const f = (expr, x) => {
+        try {
+            return math.evaluate(expr, { x: x });
+        } catch (e) {
+            throw new Error("Error en la sintaxis de la ecuación.");
+        }
+    };
+
+    // Derivada numérica (para Newton-Raphson si no se quiere simbólica)
+    const df = (expr, x) => {
+        const h = 0.00001;
+        return (f(expr, x + h) - f(expr, x)) / h;
+    };
+
+    // --- Métodos Numéricos ---
+
+    function bisection(expr, a, b, tol) {
+        let fa = f(expr, a);
+        let fb = f(expr, b);
+        
+        if (fa * fb > 0) return { error: "La función no cambia de signo en el intervalo [a, b]. Puede que no haya raíz o haya múltiples pares." };
+
+        let iter = 0;
+        let c = a;
+        let maxIter = 100;
+
+        while ((b - a) >= tol && iter < maxIter) {
+            c = (a + b) / 2;
+            let fc = f(expr, c);
+
+            if (fc === 0.0) break;
+
+            if (fc * fa < 0) {
+                b = c;
+                fb = fc;
+            } else {
+                a = c;
+                fa = fc;
+            }
+            iter++;
+        }
+        return { root: c, iter: iter, method: "Bisección" };
+    }
+
+    function newton(expr, x0, tol) {
+        let x = x0;
+        let iter = 0;
+        let maxIter = 100;
+        let h = 0;
+
+        while (iter < maxIter) {
+            let y = f(expr, x);
+            let dy = df(expr, x);
+            
+            if (Math.abs(dy) < 1e-10) return { error: "Derivada cercana a 0. El método falla." };
+
+            h = y / dy;
+            x = x - h;
+            iter++;
+
+            if (Math.abs(h) < tol) return { root: x, iter: iter, method: "Newton-Raphson" };
+        }
+        return { error: "No convergió en 100 iteraciones." };
+    }
+
+    function secant(expr, x0, x1, tol) {
+        let iter = 0;
+        let maxIter = 100;
+        let x2, xm, x00, c;
+        
+        if (Math.abs(f(expr, x0)) < Math.abs(f(expr, x1))) {
+             // swap para estabilidad
+             let temp = x0; x0 = x1; x1 = temp;
+        }
+        
+        while (iter < maxIter) {
+            let fx0 = f(expr, x0);
+            let fx1 = f(expr, x1);
+
+            if (Math.abs(fx1 - fx0) < 1e-10) return { error: "División por cero en Secante." };
+
+            // Fórmula de la secante
+            x2 = x1 - fx1 * ((x1 - x0) / (fx1 - fx0));
+            
+            x0 = x1;
+            x1 = x2;
+            
+            iter++;
+            
+            if (Math.abs(x1 - x0) < tol) return { root: x2, iter: iter, method: "Secante" };
+        }
+        return { error: "No convergió en 100 iteraciones." };
+    }
+
+    // --- Funciones de UI ---
+
+    function toggleInputs() {
+        const method = document.getElementById('method-select').value;
+        const labelA = document.querySelector('#input-a label');
+        const labelB = document.querySelector('#input-b label');
+        const inputB = document.getElementById('input-b');
+
+        if (method === 'newton') {
+            labelA.innerText = 'Valor Inicial (X0)';
+            inputB.style.opacity = '0.3'; // Newton solo necesita x0
+            document.getElementById('val-b').disabled = true;
+        } else if (method === 'secant') {
+            labelA.innerText = 'Punto X0';
+            labelB.innerText = 'Punto X1';
+            inputB.style.opacity = '1';
+            document.getElementById('val-b').disabled = false;
+        } else { // Bisección
+            labelA.innerText = 'Límite A (Izquierdo)';
+            labelB.innerText = 'Límite B (Derecho)';
+            inputB.style.opacity = '1';
+            document.getElementById('val-b').disabled = false;
+        }
+    }
+
+    function loadPreset(id) {
+        const eqInput = document.getElementById('equation');
+        const aInput = document.getElementById('val-a');
+        const bInput = document.getElementById('val-b');
+
+        switch(id) {
+            case 1:
+                eqInput.value = "x^3 - e^(0.8*x) - 20";
+                // Nota: El problema pide raíces entre 0 y 8. Hay dos.
+                // Seteamos para encontrar una de ellas por defecto.
+                aInput.value = 0; bInput.value = 3; 
+                alert("Nota: Esta ecuación tiene 2 soluciones en [0, 8]. Ajusta los límites (ej: 0-3 y 3-8) para hallarlas ambas.");
+                break;
+            case 2:
+                eqInput.value = "3*sin(0.5*x) - 0.5*x + 2";
+                aInput.value = -10; bInput.value = 10;
+                break;
+            case 3:
+                eqInput.value = "x^3 - x^2 * e^(-0.5*x) - 3*x + 1";
+                aInput.value = -2; bInput.value = 0; 
+                alert("Nota: Tiene 3 raíces. Prueba intervalos: [-2, 0], [0, 1], [1, 3]");
+                break;
+            case 4:
+                eqInput.value = "cos(x)^2 - 0.5*x * e^(0.3*x) + 5";
+                aInput.value = 0; bInput.value = 10;
+                alert("Buscando raíces positivas.");
+                break;
+        }
+        drawGraph();
+    }
+
+    function solveCurrent() {
+        drawGraph();
+        const resultArea = document.getElementById('result-area');
+        const errorMsg = document.getElementById('error-msg');
+        errorMsg.style.display = 'none';
+        
+        const expr = document.getElementById('equation').value;
+        const method = document.getElementById('method-select').value;
+        const a = parseFloat(document.getElementById('val-a').value);
+        const b = parseFloat(document.getElementById('val-b').value);
+        const tol = parseFloat(document.getElementById('tolerance').value);
+
+        if(!expr) return;
+
+        let res;
+        try {
+            if (method === 'bisection') res = bisection(expr, a, b, tol);
+            else if (method === 'newton') res = newton(expr, a, tol); // usa 'a' como x0
+            else if (method === 'secant') res = secant(expr, a, b, tol);
+        } catch (e) {
+            errorMsg.innerText = e.message;
+            errorMsg.style.display = 'block';
+            return;
+        }
+
+        if (res.error) {
+            resultArea.innerHTML = `<div class="result-box" style="border-color: red;"><strong>Error:</strong> ${res.error}</div>`;
+        } else {
+            resultArea.innerHTML = `
+                <div class="result-box">
+                    <h3>Raíz Encontrada</h3>
+                    <p style="font-size: 1.5rem; font-weight: bold; color: var(--primary);">${res.root.toFixed(6)}</p>
+                    <p><small>Método: ${res.method} | Iteraciones: ${res.iter}</small></p>
+                </div>
+            `;
+        }
+    }
+
+    function compareMethods() {
+        drawGraph();
+        const resultArea = document.getElementById('result-area');
+        const expr = document.getElementById('equation').value;
+        const a = parseFloat(document.getElementById('val-a').value);
+        const b = parseFloat(document.getElementById('val-b').value); // Se usará como x1 o límite
+        const tol = parseFloat(document.getElementById('tolerance').value);
+
+        let resBis = bisection(expr, a, b, tol);
+        let resNew = newton(expr, a, tol);
+        let resSec = secant(expr, a, b, tol);
+
+        let html = `<h3>Comparativa de Métodos</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Método</th>
+                                <th>Raíz</th>
+                                <th>Iteraciones</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>`;
+
+        const row = (res) => `
+            <tr>
+                <td>${res.method}</td>
+                <td>${res.root ? res.root.toFixed(6) : '-'}</td>
+                <td>${res.iter || '-'}</td>
+                <td style="color: ${res.error ? 'red' : 'green'}">${res.error ? 'Fallo' : 'Éxito'}</td>
+            </tr>`;
+
+        html += row(resBis);
+        html += row(resNew);
+        html += row(resSec);
+        html += `</tbody></table>`;
+        
+        // Nota informativa
+        if (resBis.error) {
+            html += `<p style="margin-top:10px; font-size:0.8rem; color:red;">* Nota: Bisección fallará si el intervalo [${a}, ${b}] no encierra una raíz.</p>`;
+        }
+
+        resultArea.innerHTML = html;
+    }
+
+    function drawGraph() {
+        const expr = document.getElementById('equation').value;
+        const a = parseFloat(document.getElementById('val-a').value) - 2;
+        const b = parseFloat(document.getElementById('val-b').value) + 2;
+        
+        try {
+            const xValues = [];
+            const yValues = [];
+            // Generar 100 puntos para la gráfica
+            const step = (b - a) / 100;
+            for (let x = a; x <= b; x += step) {
+                xValues.push(x);
+                yValues.push(f(expr, x));
+            }
+
+            const trace1 = {
+                x: xValues,
+                y: yValues,
+                type: 'scatter',
+                line: {color: '#4f46e5'},
+                name: 'f(x)'
+            };
+            
+            const trace2 = {
+                x: [a, b],
+                y: [0, 0],
+                type: 'scatter',
+                mode: 'lines',
+                line: {color: 'black', dash: 'dash'},
+                name: 'Eje X'
+            };
+
+            const layout = {
+                margin: { t: 20, r: 20, b: 40, l: 40 },
+                showlegend: false,
+                xaxis: { title: 'x' },
+                yaxis: { title: 'f(x)' }
+            };
+
+            Plotly.newPlot('plot', [trace1, trace2], layout, {displayModeBar: false});
+        } catch (e) {
+            console.log("Esperando ecuación válida para graficar...");
+        }
+    }
+
+    // Iniciar UI
+    toggleInputs();
+    // Graficar ecuación inicial vacía o ejemplo
+    document.getElementById('equation').value = "x^2 - 4";
+    drawGraph();
+</script>
+
+</body>
+</html>
